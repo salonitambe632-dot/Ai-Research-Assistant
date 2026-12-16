@@ -1,0 +1,15 @@
+langgraph>=0.6
+langgraph-checkpoint-sqlite>=2.0
+langchain-core>=0.3.49
+langchain-groq>=0.3
+pydantic>=2.7
+python-dotenv>=1.0
+requests>=2.31
+beautifulsoup4>=4.12
+ddgs>=9.0
+chromadb>=0.5
+pypdf>=4.0
+streamlit>=1.40
+markdown>=3.6
+fastapi>=0.110
+uvicorn>=0.29
