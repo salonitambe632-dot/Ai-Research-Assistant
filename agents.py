@@ -1,4 +1,5 @@
 """Graph nodes: planner, researcher, summarizer, verifier, critic, finalize + 2 human checkpoints."""
+import os
 import json
 from typing import List, Literal
 
@@ -12,8 +13,8 @@ from tools import TOOLS, TOOLS_BY_NAME, rate_source
 
 MAX_SUBQUESTIONS = 2
 MAX_TOOL_STEPS = 2      # tool-calling loop budget per sub-question
-MAX_REVISIONS = 2       # automatic verifier -> summarizer retries
-MAX_REPLANS = 1         # critic may trigger extra research this many times
+MAX_REVISIONS = 1       # automatic verifier -> summarizer retries
+MAX_REPLANS = int(os.getenv("MAX_REPLANS", "0"))   # critic may trigger extra research this many times
 
 # ───────────────────────────── Planner ─────────────────────────────
 
@@ -22,7 +23,7 @@ class Plan(BaseModel):
 
 
 def planner(state: ResearchState):
-    llm = get_llm().with_structured_output(Plan)
+    llm = get_llm(fast=True).with_structured_output(Plan)
     plan = llm.invoke([
         SystemMessage(content="You are a research planner. Break the topic into focused, "
                               "non-overlapping sub-questions that together cover it well."),
@@ -42,12 +43,12 @@ def plan_review(state: ResearchState):
 # ─────────────────────── Researcher (tool calling) ───────────────────────
 
 RESEARCHER_PROMPT = (
-    "You are a meticulous researcher with three tools:\n"
+    "You are a meticulous researcher with two tools:\n"
     "- search_my_docs: the user's private documents (use first if the question concerns their own material)\n"
     "- web_search: the public web\n"
-    "- fetch_page: read a web page in full\n"
     "Base your answer ONLY on tool results. Be concise and factual, include concrete facts/figures, "
     "and say clearly if evidence is thin or missing. If sources disagree, state the disagreement."
+    " Keep your final answer under 150 words."
 )
 
 
@@ -67,7 +68,7 @@ def _collect_sources(call: dict, output: str, sources: dict) -> None:
 
 
 def _research_loop(state: ResearcherInput, sources: dict) -> str:
-    llm = get_llm().bind_tools(TOOLS)
+    llm = get_llm(fast=True).bind_tools(TOOLS)
     messages = [
         SystemMessage(content=RESEARCHER_PROMPT),
         HumanMessage(content=f"Topic: {state['topic']}\nSub-question: {state['question']}"),
@@ -87,7 +88,7 @@ def _research_loop(state: ResearcherInput, sources: dict) -> str:
             messages.append(ToolMessage(content=str(output), tool_call_id=call["id"], name=call["name"]))
     # step budget exhausted -> force a final answer without tools
     messages.append(HumanMessage(content="Stop searching. Write your findings now from what you gathered."))
-    return get_llm().invoke(messages).content
+    return get_llm(fast=True).invoke(messages).content
 
 
 def researcher(state: ResearcherInput):
@@ -192,7 +193,7 @@ def critic(state: ResearchState):
     """Checks COVERAGE (the verifier checks TRUTH). May send the graph back for extra research."""
     if state.get("replan_count", 0) >= MAX_REPLANS:
         return {"critique": {**state.get("critique", {"gaps": []}), "new_questions": []}}
-    result = get_llm().with_structured_output(Critique).invoke([
+    result = get_llm(fast=True).with_structured_output(Critique).invoke([
         SystemMessage(content=("You are a critical reviewer. Given the topic, the research plan and the draft, "
                                "find important missing angles, counter-arguments or one-sided coverage. "
                                "Only propose new questions if a real gap exists.")),
