@@ -8,10 +8,7 @@ from langchain_core.tools import tool
 
 from docstore import get_collection
 
-try:
-    from ddgs import DDGS
-except ImportError:  # older package name
-    from duckduckgo_search import DDGS
+from ddgs import DDGS
 
 MAX_PAGE_CHARS = 6000
 
@@ -46,7 +43,7 @@ _page_cache: dict = {}
 
 
 @tool
-def web_search(query: str, max_results: int = 5) -> str:
+def web_search(query: str, max_results: int = 3) -> str:
     """Search the public web. Returns a JSON list of {title, url, snippet}."""
     key = (query, max_results)
     if key in _search_cache:
@@ -100,5 +97,5 @@ def search_my_docs(query: str, k: int = 4) -> str:
     return json.dumps(out)
 
 
-TOOLS = [web_search, fetch_page, search_my_docs]
+TOOLS = [web_search, search_my_docs]
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
